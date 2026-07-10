@@ -197,6 +197,8 @@ Deploy with the AI network override:
 
 Only the configured admin and explicitly enabled users can use the bot. On first startup, `TELEGRAM_ADMIN_USER_ID` is created as an active admin.
 
+The Telegram command menu is configured automatically at startup: user commands are registered for all private chats, while admin commands are added only to the admin's private chat (identified by `TELEGRAM_ADMIN_USER_ID`). Any previous menu is refreshed so no stale or duplicate entries remain. If Telegram returns a temporary error during registration the bot still starts and the failure is only logged.
+
 User commands:
 
 ```text

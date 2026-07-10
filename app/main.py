@@ -5,6 +5,7 @@ from pathlib import Path
 from aiogram import Bot
 from .bot import configure, run_bot
 from .ai_client import AIClient
+from .commands import setup_bot_commands
 from .config import get_settings
 from .db import create_schema, init_engine, session_scope
 from .logging_config import configure_logging
@@ -38,6 +39,7 @@ async def main() -> None:
     processor = JobProcessor(bot, settings, whisper, AIClient(settings))
     processor.start()
     ready_file.write_text("ready", encoding="utf-8")
+    await setup_bot_commands(bot, settings.telegram_admin_user_id)
     dp = configure(settings, processor)
     stop = asyncio.Event()
     for sig in (signal.SIGTERM, signal.SIGINT):
