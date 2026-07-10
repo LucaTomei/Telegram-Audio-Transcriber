@@ -5,6 +5,7 @@ import tempfile
 import time
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING
 from aiogram import Bot
 from aiogram.types import FSInputFile, Message
 from .audio import AudioError, convert_to_wav, probe_audio
@@ -13,7 +14,9 @@ from .config import Settings
 from .db import session_scope
 from .repositories import add_usage, get_user, usage_today
 from .utils import format_duration, is_supported_extension, safe_join, sanitize_filename, split_telegram_text
-from .whisper_service import WhisperService
+
+if TYPE_CHECKING:
+    from .whisper_service import WhisperService
 
 logger = logging.getLogger(__name__)
 
@@ -29,7 +32,7 @@ class AudioJob:
 
 
 class JobProcessor:
-    def __init__(self, bot: Bot, settings: Settings, whisper: WhisperService, ai_client: AIClient):
+    def __init__(self, bot: Bot, settings: Settings, whisper: "WhisperService", ai_client: AIClient):
         self.bot = bot
         self.settings = settings
         self.whisper = whisper

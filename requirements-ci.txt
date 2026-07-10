@@ -1,0 +1,8 @@
+aiogram==3.22.0
+SQLAlchemy==2.0.42
+aiosqlite==0.21.0
+greenlet==3.2.3
+httpx==0.28.1
+pydantic-settings==2.10.1
+pytest==8.4.1
+pytest-asyncio==1.1.0
