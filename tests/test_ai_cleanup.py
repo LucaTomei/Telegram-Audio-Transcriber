@@ -29,8 +29,8 @@ async def test_ai_fallback(monkeypatch):
 
 
 def test_ai_base_url_adds_v1_when_missing():
-    settings = Settings(_env_file=None, AI_BASE_URL="http://167.235.153.62:8317", TELEGRAM_ADMIN_USER_ID=1)
-    assert AIClient(settings)._base_url() == "http://167.235.153.62:8317/v1"
+    settings = Settings(_env_file=None, AI_BASE_URL="http://ai-gateway.example:8317", TELEGRAM_ADMIN_USER_ID=1)
+    assert AIClient(settings)._base_url() == "http://ai-gateway.example:8317/v1"
 
 
 @pytest.mark.asyncio
