@@ -1,0 +1,10 @@
+services:
+  telegram-audio-transcriber:
+    networks:
+      - default
+      - ai-network
+
+networks:
+  ai-network:
+    external: true
+    name: ${CLI_PROXY_DOCKER_NETWORK:-cli-proxy-api_default}

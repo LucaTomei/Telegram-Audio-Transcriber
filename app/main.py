@@ -1,6 +1,7 @@
 import asyncio
 import logging
 import signal
+from pathlib import Path
 from aiogram import Bot
 from .bot import configure, run_bot
 from .ai_client import AIClient
@@ -16,6 +17,8 @@ async def main() -> None:
     settings = get_settings()
     configure_logging(settings.log_level)
     logger = logging.getLogger(__name__)
+    ready_file = Path("/app/data/app.ready")
+    ready_file.unlink(missing_ok=True)
     if not settings.telegram_bot_token:
         raise RuntimeError("TELEGRAM_BOT_TOKEN mancante")
     if not settings.telegram_admin_user_id:
@@ -34,6 +37,7 @@ async def main() -> None:
     bot = Bot(settings.telegram_bot_token)
     processor = JobProcessor(bot, settings, whisper, AIClient(settings))
     processor.start()
+    ready_file.write_text("ready", encoding="utf-8")
     dp = configure(settings, processor)
     stop = asyncio.Event()
     for sig in (signal.SIGTERM, signal.SIGINT):

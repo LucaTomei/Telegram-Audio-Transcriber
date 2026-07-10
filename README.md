@@ -2,76 +2,200 @@
 
 Self-hosted Telegram bot for transcribing voice messages and audio files with local Faster-Whisper.
 
-The bot runs with Telegram long polling, stores only users and usage metadata in SQLite, and deletes downloaded audio files immediately after processing.
+Production deploys use the Docker image published by GitHub Actions:
 
-## Features
+```text
+ghcr.io/lucatomei/telegram-audio-transcriber:latest
+```
 
-- Telegram voice messages, forwarded voice messages, audio documents, and common audio/video containers
-- WhatsApp OPUS files, including files with missing or misleading extensions
-- Content validation with `ffprobe`, not just file extensions
-- Audio normalization with `ffmpeg`
-- Local transcription through Faster-Whisper
-- Optional text cleanup through an OpenAI-compatible endpoint
-- User whitelist with admin commands
-- Daily file and audio-minute limits
-- Internal async queue with configurable concurrency
-- SQLite persistence for users and usage logs
-- No public container ports
-- Docker Compose deployment
-- GitHub Actions image build and push to GHCR
+The production Compose file never builds locally.
 
-## Architecture
+## Quick Deploy
+
+Deploy without CLIProxyAPI integration:
+
+```bash
+git clone https://github.com/LucaTomei/Telegram-Audio-Transcriber.git \
+  /opt/docker/stacks/telegram-audio-transcriber
+
+cd /opt/docker/stacks/telegram-audio-transcriber
+
+cp .env.example .env
+nano .env
+
+./scripts/install.sh
+```
+
+Deploy with CLIProxyAPI:
+
+```bash
+./scripts/install.sh --with-ai
+```
+
+Inspect the service:
+
+```bash
+docker compose ps
+docker compose logs -f --tail=200
+```
+
+Update later:
+
+```bash
+./scripts/update.sh
+```
+
+or, with CLIProxyAPI:
+
+```bash
+./scripts/update.sh --with-ai
+```
+
+## Required Configuration
+
+Edit `.env` on the server:
+
+```env
+TELEGRAM_BOT_TOKEN=
+TELEGRAM_ADMIN_USER_ID=
+
+AI_ENABLED=true
+AI_BASE_URL=http://cli-proxy-api:8317
+AI_API_KEY=
+AI_MODEL=claude-sonnet-4-5-20250929
+CLI_PROXY_DOCKER_NETWORK=cli-proxy-api_default
+```
+
+For a deployment without text cleanup, set:
+
+```env
+AI_ENABLED=false
+AI_API_KEY=
+```
+
+When `AI_ENABLED=true`, `AI_API_KEY` must be set. `AI_BASE_URL` can point to any OpenAI-compatible endpoint. If `/v1` is missing, the app appends it automatically.
+
+Find the Docker network used by `cli-proxy-api`:
+
+```bash
+docker inspect cli-proxy-api \
+  --format '{{range $name, $_ := .NetworkSettings.Networks}}{{$name}}{{"\n"}}{{end}}'
+```
+
+Then set:
+
+```env
+CLI_PROXY_DOCKER_NETWORK=<network-name>
+```
+
+## What Runs
 
 ```mermaid
 flowchart LR
     U[Telegram user] --> T[Telegram Bot API]
-    T --> B[Bot container<br/>aiogram long polling]
+    T --> B[telegram-audio-transcriber<br/>aiogram long polling]
     B --> Q[asyncio queue]
-    Q --> P[Audio worker]
-    P --> FP[ffprobe<br/>metadata validation]
-    P --> FF[ffmpeg<br/>16 kHz mono WAV]
-    P --> W[Faster-Whisper<br/>local model]
-    P --> A[Optional AI cleanup<br/>OpenAI-compatible API]
-    B --> DB[(SQLite<br/>users + usage logs)]
+    Q --> P[worker]
+    P --> FP[ffprobe validation]
+    P --> FF[ffmpeg normalization]
+    P --> W[Faster-Whisper local model]
+    P --> A[optional OpenAI-compatible cleanup]
+    B --> D[(SQLite in Docker volume)]
     W --> B
     A --> B
     B --> T
     T --> U
 ```
 
-## Processing Flow
-
 ```mermaid
 sequenceDiagram
     participant User
     participant Bot
-    participant Queue
     participant Worker
-    participant FFprobe
-    participant FFmpeg
+    participant Probe as ffprobe
+    participant Ffmpeg as ffmpeg
     participant Whisper
     participant AI
 
-    User->>Bot: Send voice/audio/document
+    User->>Bot: Send voice or audio file
     Bot->>Bot: Check whitelist and limits
-    Bot->>Queue: Enqueue job
-    Queue->>Worker: Start processing
-    Worker->>Bot: Update status: Download
-    Worker->>FFprobe: Inspect media streams
-    FFprobe-->>Worker: Audio metadata
-    Worker->>FFmpeg: Normalize to WAV
-    Worker->>Whisper: Transcribe locally
-    opt AI cleanup enabled
+    Bot->>Worker: Queue job
+    Worker->>Probe: Detect audio stream
+    Probe-->>Worker: Codec, duration, channels
+    Worker->>Ffmpeg: Convert to 16 kHz mono WAV
+    Worker->>Whisper: Local transcription
+    opt AI_ENABLED=true
         Worker->>AI: Send transcript text only
-        AI-->>Worker: Corrected text
+        AI-->>Worker: Corrected transcript
     end
-    Worker->>Bot: Send transcript
+    Worker->>Bot: Send result
     Worker->>Worker: Delete temporary files
+```
+
+## Docker Compose Files
+
+Production:
+
+```bash
+docker compose up -d
+```
+
+Uses:
+
+```text
+docker-compose.yml
+```
+
+Production with CLIProxyAPI network:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.ai.yml up -d
+```
+
+Local development with build:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build
+```
+
+## Persistence
+
+Named Docker volumes are used, so no manual host `mkdir` or `chown` is required.
+
+```text
+telegram_audio_transcriber_data    -> /app/data
+telegram_audio_transcriber_models  -> /app/models
+```
+
+SQLite lives in:
+
+```text
+/app/data/app.db
+```
+
+Faster-Whisper models are cached in:
+
+```text
+/app/models
+```
+
+The model cache survives container recreation and is not downloaded again unless the model changes or the volume is removed.
+
+Back up the SQLite database:
+
+```bash
+./scripts/backup.sh
+```
+
+Backups are written to:
+
+```text
+./backups/
 ```
 
 ## Supported Inputs
 
-The bot accepts Telegram voice messages, audio files, video containers with audio tracks, forwarded voice messages, and Telegram documents containing audio.
+The bot accepts Telegram voice messages, forwarded voice messages, Telegram audio documents, and files containing audio tracks.
 
 Supported extensions include:
 
@@ -80,151 +204,6 @@ Supported extensions include:
 ```
 
 Files without an extension are accepted when `ffprobe` detects a valid audio stream.
-
-## Runtime Stack
-
-- Python 3.12
-- aiogram 3
-- Faster-Whisper
-- ffmpeg and ffprobe
-- SQLite
-- SQLAlchemy 2
-- httpx
-- Docker and Docker Compose
-
-## Directory Layout
-
-```text
-/opt/docker/stacks/telegram-audio-transcriber/
-├── app/
-├── data/
-├── logs/
-├── tests/
-├── Dockerfile
-├── docker-compose.yml
-├── requirements.txt
-├── .env
-├── .env.example
-├── .dockerignore
-└── README.md
-```
-
-## Environment
-
-Copy the example file and fill the real secrets on the server only:
-
-```bash
-cp .env.example .env
-chmod 600 .env
-```
-
-Minimum required values:
-
-```env
-TELEGRAM_BOT_TOKEN=
-TELEGRAM_ADMIN_USER_ID=
-
-AI_ENABLED=true
-AI_BASE_URL=http://ai-gateway.example:8317
-AI_API_KEY=
-AI_MODEL=claude-sonnet-4-5-20250929
-```
-
-`AI_BASE_URL` can point to any OpenAI-compatible endpoint. The app automatically appends `/v1` when the base URL does not already include it.
-
-## Deployment On infra-core
-
-Run the preflight checks first:
-
-```bash
-docker --version
-docker compose version
-df -h /opt /
-uname -a
-nproc
-free -h
-test -e /opt/docker/stacks/telegram-audio-transcriber && echo "directory already exists"
-```
-
-Create the stack directory:
-
-```bash
-sudo mkdir -p /opt/docker/stacks/telegram-audio-transcriber
-sudo rsync -a --exclude .git --exclude .env ./ /opt/docker/stacks/telegram-audio-transcriber/
-cd /opt/docker/stacks/telegram-audio-transcriber
-cp .env.example .env
-chmod 600 .env
-mkdir -p data/models data/temp logs
-sudo chown -R 10001:10001 data logs
-```
-
-Validate, build, test, and start:
-
-```bash
-cd /opt/docker/stacks/telegram-audio-transcriber
-docker compose config
-docker compose build
-docker compose run --rm telegram-audio-transcriber pytest
-docker compose up -d
-```
-
-Verify the running service:
-
-```bash
-docker compose ps
-docker compose logs --tail=200 telegram-audio-transcriber
-docker inspect --format='{{json .State.Health}}' telegram-audio-transcriber
-docker port telegram-audio-transcriber
-docker compose exec telegram-audio-transcriber python -m app.check_ai
-```
-
-`docker port telegram-audio-transcriber` should return no published ports.
-
-## Docker Image
-
-The GitHub Actions workflow builds and pushes the image to GitHub Container Registry on every push to `main`:
-
-```text
-ghcr.io/<owner>/telegram-audio-transcriber:latest
-```
-
-```mermaid
-flowchart LR
-    C[Push to main] --> G[GitHub Actions]
-    G --> B[Docker build]
-    B --> R[GHCR package]
-    R --> S[infra-core pull/deploy]
-```
-
-## Whisper Model
-
-Recommended initial CPU configuration:
-
-```env
-WHISPER_MODEL=small
-WHISPER_DEVICE=cpu
-WHISPER_COMPUTE_TYPE=int8
-WHISPER_LANGUAGE=it
-MAX_CONCURRENT_TRANSCRIPTIONS=1
-```
-
-The model cache is persisted in:
-
-```text
-data/models
-```
-
-To move to a larger model, increase available RAM and timeout values first, then update:
-
-```env
-WHISPER_MODEL=medium
-```
-
-or:
-
-```env
-WHISPER_MODEL=large-v3
-```
 
 ## Telegram Commands
 
@@ -261,43 +240,69 @@ Admin commands:
 
 The last active admin cannot be disabled or demoted.
 
-## Privacy And Security
+## Whisper Defaults
 
-- No audio files are persisted
-- No transcripts are stored
-- Only metadata is written to SQLite
-- Temporary directories are unique per job
-- Temporary files are removed in `finally` blocks
-- User access is whitelist-based
-- Daily limits are enforced per user
-- `ffprobe` validates media contents
-- `ffmpeg` is executed without `shell=True`
-- The Docker container runs as a non-root user
-- No public ports are exposed
+CPU-safe defaults:
+
+```env
+WHISPER_MODEL=small
+WHISPER_DEVICE=cpu
+WHISPER_COMPUTE_TYPE=int8
+WHISPER_LANGUAGE=it
+MAX_CONCURRENT_TRANSCRIPTIONS=1
+```
+
+To use a larger model, first check available RAM and CPU, then change:
+
+```env
+WHISPER_MODEL=medium
+```
+
+or:
+
+```env
+WHISPER_MODEL=large-v3
+```
+
+## Healthcheck
+
+The healthcheck verifies:
+
+- writable temp directory;
+- writable model directory;
+- `ffmpeg`;
+- `ffprobe`;
+- SQLite write support.
+
+It does not load or download the Whisper model, so the container can remain in `starting` while the app initializes and become `healthy` once the runtime is ready.
+
+## GitHub Actions
+
+The pipeline runs tests and Compose validation before publishing.
+
+Published tags:
+
+```text
+ghcr.io/lucatomei/telegram-audio-transcriber:latest
+ghcr.io/lucatomei/telegram-audio-transcriber:sha-<git-sha>
+ghcr.io/lucatomei/telegram-audio-transcriber:<git-tag>
+```
+
+The image currently targets:
+
+```text
+linux/amd64
+```
+
+ARM64 is not published yet because Faster-Whisper native dependencies are more predictable on AMD64 for this deployment target.
+
+## Security Notes
+
 - `.env` is ignored by Git
-
-## Updates
-
-Back up the database before updating:
-
-```bash
-cd /opt/docker/stacks/telegram-audio-transcriber
-cp data/app.db "data/app.db.backup.$(date +%Y%m%d_%H%M%S)"
-docker compose build --pull
-docker compose up -d
-docker image prune -f
-```
-
-## Tests
-
-Run the unit test suite:
-
-```bash
-pytest
-```
-
-Inside Docker:
-
-```bash
-docker compose run --rm telegram-audio-transcriber pytest
-```
+- no audio files are persisted
+- no transcripts are stored
+- temporary files are deleted after processing
+- `ffmpeg` and `ffprobe` run without `shell=True`
+- the container runs as UID/GID `10001`
+- no public ports are published
+- Docker log rotation is configured in Compose

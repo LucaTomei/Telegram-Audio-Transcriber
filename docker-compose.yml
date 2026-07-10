@@ -1,9 +1,8 @@
 services:
   telegram-audio-transcriber:
     container_name: telegram-audio-transcriber
-    build:
-      context: .
-      dockerfile: Dockerfile
+    image: ghcr.io/lucatomei/telegram-audio-transcriber:latest
+    pull_policy: always
     restart: unless-stopped
     init: true
     env_file:
@@ -13,9 +12,8 @@ services:
       TEMP_DIR: /app/data/temp
       WHISPER_MODEL_DIR: /app/models
     volumes:
-      - ./data:/app/data
-      - ./data/models:/app/models
-      - ./logs:/app/logs
+      - transcriber_data:/app/data
+      - transcriber_models:/app/models
     tmpfs:
       - /tmp:size=512m,mode=1777
     mem_limit: 3g
@@ -30,10 +28,16 @@ services:
       interval: 30s
       timeout: 10s
       retries: 3
-      start_period: 180s
+      start_period: 900s
     stop_grace_period: 60s
     logging:
       driver: json-file
       options:
         max-size: 10m
         max-file: "3"
+
+volumes:
+  transcriber_data:
+    name: telegram_audio_transcriber_data
+  transcriber_models:
+    name: telegram_audio_transcriber_models
