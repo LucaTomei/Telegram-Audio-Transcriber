@@ -1,0 +1,36 @@
+<svg width="1200" height="720" viewBox="0 0 1200 720" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <rect width="1200" height="720" rx="32" fill="#0F172A"/>
+  <rect x="72" y="56" width="1056" height="608" rx="28" fill="#111827" stroke="#263247"/>
+  <rect x="72" y="56" width="1056" height="84" rx="28" fill="#162033"/>
+  <circle cx="124" cy="98" r="24" fill="#38BDF8"/>
+  <path d="M111 98L132 86L126 112L121 102L111 98Z" fill="white"/>
+  <text x="168" y="91" fill="#F8FAFC" font-family="Inter, Arial, sans-serif" font-size="24" font-weight="700">Telegram Audio Transcriber</text>
+  <text x="168" y="119" fill="#94A3B8" font-family="Inter, Arial, sans-serif" font-size="16">Local Faster-Whisper transcription · optional AI cleanup</text>
+  <g transform="translate(124 188)">
+    <rect width="420" height="84" rx="22" fill="#1E293B"/>
+    <text x="28" y="34" fill="#E2E8F0" font-family="Inter, Arial, sans-serif" font-size="17" font-weight="600">Voice message</text>
+    <rect x="28" y="51" width="240" height="8" rx="4" fill="#38BDF8"/>
+    <rect x="278" y="51" width="32" height="8" rx="4" fill="#64748B"/>
+    <text x="330" y="58" fill="#94A3B8" font-family="Inter, Arial, sans-serif" font-size="15">02:34</text>
+  </g>
+  <g transform="translate(656 188)">
+    <rect width="348" height="116" rx="22" fill="#0E7490"/>
+    <text x="28" y="36" fill="#ECFEFF" font-family="Inter, Arial, sans-serif" font-size="17" font-weight="700">Audio received</text>
+    <text x="28" y="65" fill="#CFFAFE" font-family="Inter, Arial, sans-serif" font-size="15">Download · Verify · Convert</text>
+    <text x="28" y="92" fill="#CFFAFE" font-family="Inter, Arial, sans-serif" font-size="15">Transcribe · Cleanup</text>
+  </g>
+  <g transform="translate(124 338)">
+    <rect width="760" height="222" rx="22" fill="#F8FAFC"/>
+    <text x="32" y="46" fill="#0F172A" font-family="Inter, Arial, sans-serif" font-size="22" font-weight="800">Transcription</text>
+    <text x="32" y="88" fill="#334155" font-family="Inter, Arial, sans-serif" font-size="18">Hi, this is the final transcription of the audio message.</text>
+    <text x="32" y="121" fill="#334155" font-family="Inter, Arial, sans-serif" font-size="18">Punctuation, paragraphs and obvious recognition errors</text>
+    <text x="32" y="154" fill="#334155" font-family="Inter, Arial, sans-serif" font-size="18">can be cleaned up through the optional AI endpoint.</text>
+    <line x1="32" y1="179" x2="728" y2="179" stroke="#CBD5E1"/>
+    <text x="32" y="207" fill="#64748B" font-family="Inter, Arial, sans-serif" font-size="15">Language: it · Duration: 02:34 · Model: small · AI cleanup: yes</text>
+  </g>
+  <g transform="translate(924 410)">
+    <rect width="136" height="44" rx="22" fill="#22C55E"/>
+    <text x="32" y="28" fill="#052E16" font-family="Inter, Arial, sans-serif" font-size="16" font-weight="800">Done</text>
+  </g>
+  <text x="124" y="620" fill="#94A3B8" font-family="Inter, Arial, sans-serif" font-size="16">Send audio. Receive text. Everything else happens automatically.</text>
+</svg>
