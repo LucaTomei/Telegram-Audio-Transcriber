@@ -1,7 +1,7 @@
 import logging
 from aiogram import Bot, Dispatcher, F, Router
 from aiogram.filters import Command, CommandObject
-from aiogram.types import Message
+from aiogram.types import CallbackQuery, Message
 from sqlalchemy import func, select
 from .admin import AdminError, create_or_enable_user, list_users, require_admin, set_active, set_admin, set_daily_files, set_daily_minutes
 from .config import Settings
@@ -251,7 +251,24 @@ async def handle_audio(message: Message) -> None:
     mime_type = getattr(media, "mime_type", None)
     file_size = getattr(media, "file_size", None)
     status_message = await message.answer("🎧 Audio ricevuto.")
-    await processor.submit(AudioJob(message, status_message, media.file_id, file_name, mime_type, file_size))
+    allow_reply_generation = bool(message.audio or message.document) and not bool(message.voice)
+    await processor.submit(AudioJob(message, status_message, media.file_id, file_name, mime_type, file_size, allow_reply_generation))
+
+
+@router.callback_query(F.data.startswith("reply:"))
+async def generate_reply_callback(callback: CallbackQuery) -> None:
+    if processor is None or callback.from_user is None or callback.data is None:
+        await callback.answer("Richiesta non valida.", show_alert=True)
+        return
+    token = callback.data.split(":", 1)[1]
+    await callback.answer("Genero la risposta...")
+    reply = await processor.generate_reply(token, callback.from_user.id)
+    if callback.message is None:
+        return
+    if not reply:
+        await callback.message.answer("Non riesco a generare una risposta per questa trascrizione.")
+        return
+    await callback.message.answer(f"Risposta pronta da copiare:\n\n{reply}")
 
 
 async def run_bot(bot: Bot, dp: Dispatcher) -> None:

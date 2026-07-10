@@ -14,6 +14,16 @@ Mantieni nomi propri, numeri, date, sigle e termini tecnici.
 Quando una parola è incerta e non può essere corretta con sicurezza, mantienila oppure racchiudila tra parentesi quadre.
 Restituisci soltanto il testo finale corretto."""
 
+REPLY_PROMPT = """Sei un assistente che prepara risposte brevi e naturali a partire da una trascrizione audio.
+
+Scrivi una risposta pronta da copiare e incollare.
+Rispondi nella stessa lingua della trascrizione, salvo contesto contrario.
+Non citare la trascrizione.
+Non aggiungere spiegazioni.
+Non inventare informazioni non presenti o non deducibili dal contesto.
+Mantieni un tono chiaro, diretto e professionale.
+Restituisci soltanto il testo della risposta."""
+
 logger = logging.getLogger(__name__)
 
 
@@ -51,6 +61,30 @@ class AIClient:
         except Exception as exc:
             logger.warning("Revisione testo non disponibile: %s", exc.__class__.__name__)
             return text, False
+
+    async def generate_reply(self, transcript: str) -> str | None:
+        if not self.settings.ai_enabled or not self.settings.ai_api_key or not transcript.strip():
+            return None
+        try:
+            async with httpx.AsyncClient(
+                base_url=self._base_url(),
+                timeout=self.settings.ai_timeout_seconds,
+                headers={"Authorization": f"Bearer {self.settings.ai_api_key}"},
+            ) as client:
+                response = await client.post("/chat/completions", json={
+                    "model": self.settings.ai_model,
+                    "messages": [
+                        {"role": "system", "content": REPLY_PROMPT},
+                        {"role": "user", "content": transcript},
+                    ],
+                    "temperature": 0.2,
+                })
+                response.raise_for_status()
+                data = response.json()
+                return data["choices"][0]["message"]["content"].strip() or None
+        except Exception as exc:
+            logger.warning("Generazione risposta non disponibile: %s", exc.__class__.__name__)
+            return None
 
     async def check(self) -> bool:
         if not self.settings.ai_api_key:

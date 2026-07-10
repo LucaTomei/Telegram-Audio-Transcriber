@@ -48,3 +48,35 @@ async def test_cleanup_temp_files_on_processing_error(monkeypatch, tmp_path):
 
     monkeypatch.setattr("app.processor.shutil.rmtree", fake_rmtree)
     assert processor.settings.temp_dir == str(tmp_path)
+
+
+@pytest.mark.asyncio
+async def test_reply_generation_context_is_user_scoped(tmp_path):
+    settings = Settings(_env_file=None, TEMP_DIR=str(tmp_path), TELEGRAM_BOT_TOKEN="x", TELEGRAM_ADMIN_USER_ID=1)
+
+    class FakeAI:
+        async def generate_reply(self, text):
+            return f"reply to {text}"
+
+    processor = JobProcessor(SimpleNamespace(), settings, SimpleNamespace(), FakeAI())
+    token = processor.store_reply_context(10, "transcript")
+    assert await processor.generate_reply(token, 10) == "reply to transcript"
+    assert await processor.generate_reply(token, 11) is None
+
+
+@pytest.mark.asyncio
+async def test_reply_button_is_added_only_when_token_is_present(tmp_path):
+    settings = Settings(_env_file=None, TEMP_DIR=str(tmp_path), TELEGRAM_BOT_TOKEN="x", TELEGRAM_ADMIN_USER_ID=1)
+    processor = JobProcessor(SimpleNamespace(), settings, SimpleNamespace(), SimpleNamespace())
+    sent = []
+
+    class FakeMessage:
+        async def answer(self, text, reply_markup=None):
+            sent.append((text, reply_markup))
+
+    await processor._send_result(FakeMessage(), "hello", "en", 1, False)
+    assert sent[-1][1] is None
+
+    await processor._send_result(FakeMessage(), "hello", "en", 1, False, "token")
+    assert sent[-1][1] is not None
+    assert sent[-1][1].inline_keyboard[0][0].callback_data == "reply:token"

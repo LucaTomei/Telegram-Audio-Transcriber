@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import secrets
 import shutil
 import tempfile
 import time
@@ -7,7 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 from aiogram import Bot
-from aiogram.types import FSInputFile, Message
+from aiogram.types import FSInputFile, InlineKeyboardButton, InlineKeyboardMarkup, Message
 from .audio import AudioError, convert_to_wav, probe_audio
 from .ai_client import AIClient
 from .config import Settings
@@ -29,6 +30,14 @@ class AudioJob:
     file_name: str | None
     mime_type: str | None
     file_size: int | None
+    allow_reply_generation: bool = False
+
+
+@dataclass
+class ReplyContext:
+    user_id: int
+    text: str
+    created_at: float
 
 
 class JobProcessor:
@@ -41,6 +50,8 @@ class JobProcessor:
         self.semaphore = asyncio.Semaphore(settings.max_concurrent_transcriptions)
         self.tasks: list[asyncio.Task] = []
         self.stopping = asyncio.Event()
+        self.reply_contexts: dict[str, ReplyContext] = {}
+        self.reply_context_ttl_seconds = 1800
 
     def start(self) -> None:
         for _ in range(max(1, self.settings.max_concurrent_transcriptions)):
@@ -133,7 +144,10 @@ class JobProcessor:
                 text, ai_used = await self.ai_client.correct(raw_text)
 
             await self._status(job, "✅ Completato.")
-            await self._send_result(job.message, text, language, duration, ai_used)
+            reply_token = None
+            if job.allow_reply_generation and text.strip() and use_ai and self.settings.ai_enabled and self.settings.ai_api_key:
+                reply_token = self.store_reply_context(user_id, text)
+            await self._send_result(job.message, text, language, duration, ai_used, reply_token)
             status = "success"
         except (AudioError, ValueError, PermissionError, asyncio.TimeoutError) as exc:
             error_message = str(exc)[:500]
@@ -161,12 +175,39 @@ class JobProcessor:
                     error_message=error_message,
                 )
 
-    async def _send_result(self, message: Message, text: str, language: str | None, duration: float | None, ai_used: bool) -> None:
+    def _cleanup_reply_contexts(self) -> None:
+        now = time.monotonic()
+        expired = [
+            token for token, context in self.reply_contexts.items()
+            if now - context.created_at > self.reply_context_ttl_seconds
+        ]
+        for token in expired:
+            self.reply_contexts.pop(token, None)
+
+    def store_reply_context(self, user_id: int, text: str) -> str:
+        self._cleanup_reply_contexts()
+        token = secrets.token_urlsafe(12)
+        self.reply_contexts[token] = ReplyContext(user_id=user_id, text=text, created_at=time.monotonic())
+        return token
+
+    async def generate_reply(self, token: str, user_id: int) -> str | None:
+        self._cleanup_reply_contexts()
+        context = self.reply_contexts.get(token)
+        if context is None or context.user_id != user_id:
+            return None
+        return await self.ai_client.generate_reply(context.text)
+
+    async def _send_result(self, message: Message, text: str, language: str | None, duration: float | None, ai_used: bool, reply_token: str | None = None) -> None:
         footer = f"\n\nLingua: {language or 'auto'} · Durata: {format_duration(duration)} · Modello: {self.settings.whisper_model} · Revisione AI: {'sì' if ai_used else 'no'}"
         body = f"📝 Trascrizione\n\n{text or '[nessun testo rilevato]'}{footer}"
         chunks = split_telegram_text(body)
-        for chunk in chunks:
-            await message.answer(chunk)
+        reply_markup = None
+        if reply_token:
+            reply_markup = InlineKeyboardMarkup(inline_keyboard=[[
+                InlineKeyboardButton(text="Genera risposta da copiare", callback_data=f"reply:{reply_token}")
+            ]])
+        for index, chunk in enumerate(chunks):
+            await message.answer(chunk, reply_markup=reply_markup if index == len(chunks) - 1 else None)
         if len(body) > 12000:
             temp_root = Path(self.settings.temp_dir)
             temp_root.mkdir(parents=True, exist_ok=True)

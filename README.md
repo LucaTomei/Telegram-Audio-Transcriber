@@ -45,6 +45,7 @@ Language: it · Duration: 02:34 · Model: small · AI cleanup: yes
 - Content inspection with `ffprobe`, not just extension checks
 - Automatic conversion to 16 kHz mono WAV with `ffmpeg`
 - Optional AI cleanup through any OpenAI-compatible API
+- Inline "generate reply" action for audio files, ready to copy and paste
 - User whitelist, admin roles and daily limits
 - SQLite metadata storage with SQLAlchemy 2
 - No audio or transcript persistence
@@ -135,7 +136,7 @@ sequenceDiagram
         Worker->>AI: Send transcript text only
         AI-->>Worker: Cleaned transcript
     end
-    Worker->>Bot: Send transcript
+    Worker->>Bot: Send transcript and optional reply button
     Worker->>Worker: Delete temporary files
 ```
 
@@ -156,6 +157,8 @@ WhatsApp OPUS files are supported, including OGG containers with OPUS audio and 
 ## AI Configuration
 
 AI cleanup is optional. The transcription itself always happens locally with Faster-Whisper.
+
+When AI is enabled, audio files receive an inline action after transcription that can generate a short reply ready to copy and paste. Telegram voice messages do not show this action.
 
 Minimal AI configuration:
 
@@ -267,6 +270,7 @@ The model cache is stored in the named volume `telegram_audio_transcriber_models
 - Audio files are temporary and deleted after processing
 - Transcripts are not stored in SQLite
 - Text sent to the optional AI endpoint is not logged
+- Reply generation keeps the transcript in memory only for a short time
 - Only metadata and usage counters are persisted
 - Access is whitelist-based
 - Daily file and audio-minute limits are enforced
