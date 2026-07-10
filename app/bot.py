@@ -136,32 +136,60 @@ async def _admin(message: Message):
         return await require_admin(session, message.from_user.id)
 
 
+def _require_user_id(command: CommandObject, usage: str) -> int:
+    parts = (command.args or "").split()
+    if not parts:
+        raise AdminError(usage)
+    try:
+        return int(parts[0])
+    except ValueError:
+        raise AdminError(usage)
+
+
+def _require_id_value(command: CommandObject, usage: str) -> tuple[int, int]:
+    parts = (command.args or "").split()
+    if len(parts) < 2:
+        raise AdminError(usage)
+    try:
+        return int(parts[0]), int(parts[1])
+    except ValueError:
+        raise AdminError(usage)
+
+
 @router.message(Command("abilita"))
 async def abilita(message: Message, command: CommandObject) -> None:
     await _admin(message)
     parts = (command.args or "").split(maxsplit=1)
+    usage = "Uso: /abilita TELEGRAM_USER_ID Nome"
     if not parts:
-        await message.answer("Uso: /abilita TELEGRAM_USER_ID Nome")
+        await message.answer(usage)
+        return
+    try:
+        uid = int(parts[0])
+    except ValueError:
+        await message.answer(usage)
         return
     name = parts[1] if len(parts) > 1 else parts[0]
     async with session_scope() as session:
-        await create_or_enable_user(session, int(parts[0]), name, settings_ref.default_daily_audio_minutes, settings_ref.default_daily_files_limit)
+        await create_or_enable_user(session, uid, name, settings_ref.default_daily_audio_minutes, settings_ref.default_daily_files_limit)
     await message.answer("Utente abilitato.")
 
 
 @router.message(Command("disabilita"))
 async def disabilita(message: Message, command: CommandObject) -> None:
     await _admin(message)
+    uid = _require_user_id(command, "Uso: /disabilita TELEGRAM_USER_ID")
     async with session_scope() as session:
-        await set_active(session, int((command.args or "").strip()), False)
+        await set_active(session, uid, False)
     await message.answer("Utente disabilitato.")
 
 
 @router.message(Command("riabilita"))
 async def riabilita(message: Message, command: CommandObject) -> None:
     await _admin(message)
+    uid = _require_user_id(command, "Uso: /riabilita TELEGRAM_USER_ID")
     async with session_scope() as session:
-        await set_active(session, int((command.args or "").strip()), True)
+        await set_active(session, uid, True)
     await message.answer("Utente riabilitato.")
 
 
@@ -177,8 +205,9 @@ async def utenti(message: Message) -> None:
 @router.message(Command("utente"))
 async def utente(message: Message, command: CommandObject) -> None:
     await _admin(message)
+    uid = _require_user_id(command, "Uso: /utente TELEGRAM_USER_ID")
     async with session_scope() as session:
-        user = await get_user(session, int((command.args or "").strip()))
+        user = await get_user(session, uid)
         if not user:
             await message.answer("Utente non trovato")
             return
@@ -191,34 +220,36 @@ async def utente(message: Message, command: CommandObject) -> None:
 @router.message(Command("limite_minuti"))
 async def limite_minuti(message: Message, command: CommandObject) -> None:
     await _admin(message)
-    uid, value = (command.args or "").split(maxsplit=1)
+    uid, value = _require_id_value(command, "Uso: /limite_minuti TELEGRAM_USER_ID NUMERO")
     async with session_scope() as session:
-        await set_daily_minutes(session, int(uid), int(value))
+        await set_daily_minutes(session, uid, value)
     await message.answer("Limite minuti aggiornato.")
 
 
 @router.message(Command("limite_file"))
 async def limite_file(message: Message, command: CommandObject) -> None:
     await _admin(message)
-    uid, value = (command.args or "").split(maxsplit=1)
+    uid, value = _require_id_value(command, "Uso: /limite_file TELEGRAM_USER_ID NUMERO")
     async with session_scope() as session:
-        await set_daily_files(session, int(uid), int(value))
+        await set_daily_files(session, uid, value)
     await message.answer("Limite file aggiornato.")
 
 
 @router.message(Command("promuovi_admin"))
 async def promuovi_admin(message: Message, command: CommandObject) -> None:
     await _admin(message)
+    uid = _require_user_id(command, "Uso: /promuovi_admin TELEGRAM_USER_ID")
     async with session_scope() as session:
-        await set_admin(session, int((command.args or "").strip()), True)
+        await set_admin(session, uid, True)
     await message.answer("Utente promosso admin.")
 
 
 @router.message(Command("rimuovi_admin"))
 async def rimuovi_admin(message: Message, command: CommandObject) -> None:
     await _admin(message)
+    uid = _require_user_id(command, "Uso: /rimuovi_admin TELEGRAM_USER_ID")
     async with session_scope() as session:
-        await set_admin(session, int((command.args or "").strip()), False)
+        await set_admin(session, uid, False)
     await message.answer("Admin rimosso.")
 
 
