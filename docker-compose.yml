@@ -1,0 +1,39 @@
+services:
+  telegram-audio-transcriber:
+    container_name: telegram-audio-transcriber
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    init: true
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: sqlite+aiosqlite:////app/data/app.db
+      TEMP_DIR: /app/data/temp
+      WHISPER_MODEL_DIR: /app/models
+    volumes:
+      - ./data:/app/data
+      - ./data/models:/app/models
+      - ./logs:/app/logs
+    tmpfs:
+      - /tmp:size=512m,mode=1777
+    mem_limit: 3g
+    memswap_limit: 3g
+    pids_limit: 512
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    healthcheck:
+      test: ["CMD", "python", "-m", "app.healthcheck"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 180s
+    stop_grace_period: 60s
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
