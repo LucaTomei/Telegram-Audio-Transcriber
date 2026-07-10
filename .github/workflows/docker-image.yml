@@ -54,7 +54,7 @@ jobs:
           fi
           echo "$changed"
 
-          if echo "$changed" | grep -E '^(app/|Dockerfile|requirements\.txt|\.dockerignore)$' >/dev/null; then
+          if echo "$changed" | grep -E '^app/|^Dockerfile$|^requirements\.txt$|^\.dockerignore$' >/dev/null; then
             echo "build=true" >> "$GITHUB_OUTPUT"
           else
             echo "build=false" >> "$GITHUB_OUTPUT"
